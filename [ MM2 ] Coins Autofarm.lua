@@ -5,43 +5,29 @@ game:GetService("Players").LocalPlayer.Idled:Connect(function()
 end)
 
 --// Autofarm.
-local Max = 40 --max coins.
-local Self --global cause InvokeServer in loop kills movement performance :V
+local Round = require(game:GetService("ReplicatedStorage").Modules.CurrentRoundClient)
 
-task.spawn(function()
- while task.wait() do
-  Self = game:GetService("ReplicatedStorage").Remotes.Gameplay.GetCurrentPlayerData:InvokeServer()[game.Players.LocalPlayer.Name]
-  
-  if Self and not Self.Dead and Self.Coins >= Max then
-   local Char = game.Players.LocalPlayer.Character if Char then
-    local Humanoid = Char:FindFirstChild("Humanoid")
-    if Humanoid then Humanoid.Health = 0 end
-   end
-  end
- end
+game:GetService("ReplicatedStorage").Remotes.Gameplay.CoinCollected.OnClientEvent:Connect(function(_, v, Max)
+ local Char = game:GetService("Players").LocalPlayer.Character if not Char then return end
+ local Humanoid = Char:FindFirstChild("Humanoid") if not Humanoid then return end
+ if v >= Max then Humanoid.Health = 0 end
 end)
 
-while game:GetService("RunService").RenderStepped:Wait() do
- if not Self or Self.Dead then continue end
- 
- local Char = game.Players.LocalPlayer.Character
- if not Char then continue end
- 
+while task.wait() do
+ local Char = game:GetService("Players").LocalPlayer.Character if not Char then continue end
+ local Humanoid = Char:FindFirstChild("Humanoid") if not Humanoid then continue end
+ local Root = Char:FindFirstChild("HumanoidRootPart") if not Root then continue end
+ local Self = Round.PlayerData[game:GetService("Players").LocalPlayer.Name]
+
  local Coin, CoinD = nil, math.huge
- for _, C in pairs(game:GetService("CollectionService"):GetTagged("CoinVisual")) do
-  if not C:GetAttribute("Collected") and not C:GetAttribute("Delete") then
-   local D = game.Players.LocalPlayer:DistanceFromCharacter(C.Position)
-   if D < CoinD then Coin, CoinD = C, D end
-  end
+ for _, v in game:GetService("CollectionService"):GetTagged("CoinVisual") do
+  local D = (v.Position - Root.Position).Magnitude
+  if not v:GetAttribute("Collected") and not v:GetAttribute("Delete") and D < CoinD then Coin, CoinD = v, D end
  end
- 
- if Coin then
-  local Humanoid = Char:FindFirstChild("Humanoid")
-  local Root = Char:FindFirstChild("HumanoidRootPart")
-  if not (Humanoid and Root) then continue end
-  
-  for _, P in pairs(Char:QueryDescendants("BasePart")) do P.CanCollide = false end
-  Root.AssemblyLinearVelocity = (Coin.Position - Root.Position).Unit * 25 --speed above this causes kick for Invalid Position
-  Humanoid.PlatformStand = true
+
+ Humanoid.PlatformStand = Coin ~= nil and Self ~= nil and not Self.Dead
+ if Humanoid.PlatformStand and CoinD > 0 then
+  for _, v in Char:QueryDescendants("BasePart") do v.CanCollide = false end
+  Root.AssemblyLinearVelocity = (Coin.Position - Root.Position).Unit * 25
  end
 end
